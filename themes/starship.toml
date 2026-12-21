@@ -1,0 +1,82 @@
+"$schema" = 'https://starship.rs/config-schema.json'
+
+add_newline = false
+
+format = "$username$hostname${env_var.MYZSH_OS}$directory$git_branch$git_status$nodejs$rust$golang$python$php$character"
+
+# Render the OS module once when building the shell cache.
+[env_var.MYZSH_OS]
+format = '$env_value'
+
+[username]
+show_always = true
+style_user = "green"
+style_root = "red"
+format = "[$user]($style)[@](bright-black)"
+
+[hostname]
+ssh_only = false
+style = "white"
+format = "[$hostname]($style) "
+
+[os]
+disabled = false
+format = "$symbol "
+
+[os.symbols]
+Ubuntu           = "[󰕈](#E95420)"
+Debian           = "[󰣚](#D70A53)"
+Alpine           = "[](#38BDF8)"
+RockyLinux       = "[](#10B981)"
+Redhat           = "[󱄛](#EE0000)"
+RedHatEnterprise = "[󱄛](#EE0000)"
+AlmaLinux        = "[](#3B82F6)"
+CentOS           = "[](#A14293)"
+Fedora           = "[](#51A2DA)"
+Linux            = "[](#FCC624)"
+
+[directory]
+format            = "[$path](cyan) "
+truncation_length = 4
+truncation_symbol = "…/"
+truncate_to_repo  = false
+
+[git_branch]
+symbol = ""
+format = "[$symbol $branch](purple) "
+
+[git_status]
+style      = "yellow"
+format     = "([$ahead_behind$staged$modified$untracked$deleted$conflicted]($style))"
+ahead      = "⇡$count "
+behind     = "⇣$count "
+diverged   = "⇡$ahead_count⇣$behind_count "
+staged     = "+$count "
+modified   = "~$count "
+untracked  = "?$count "
+deleted    = "-$count "
+conflicted = "!$count "
+
+[nodejs]
+symbol = ""
+format = "[$symbol $version](#5FA04E) "
+
+[rust]
+symbol = ""
+format = "[$symbol $version](#F74C00) "
+
+[golang]
+symbol = ""
+format = "[$symbol $version](#00ADD8) "
+
+[python]
+symbol = ""
+format = "[$symbol $version](#FFD43B) "
+
+[php]
+symbol = ""
+format = "[$symbol $version](#777BB4) "
+
+[character]
+success_symbol = "[❯](green)"
+error_symbol   = "[❯](red)"
