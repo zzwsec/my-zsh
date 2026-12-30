@@ -42,7 +42,8 @@ myzsh() {
         printf '%-10s missing: %s\n' "plugins" "${(j:, :)missing}" >&2
         return 1
       fi
-      printf '%-10s ok (%s)\n' "plugins" "${(j:, :)zplugins:t}"
+      local -a names=(${zplugins:t})
+      printf '%-10s ok (%s)\n' "plugins" "${(j:, :)names}"
       sh "$setup" --check ;;
     version)
       local rev
