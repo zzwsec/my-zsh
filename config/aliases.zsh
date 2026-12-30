@@ -7,21 +7,13 @@ if (( $+commands[eza] )); then
 else
   alias ls='ls --color=auto'
   alias l='ls -A --color=auto'
-  if [[ ${commands[ls]:A:t} == busybox ]]; then
-    alias ll='ls -lAh --color=auto'
-  else
-    alias ll='ls -lAh --color=auto --time-style="+%Y-%m-%d %H:%M:%S"'
-  fi
+  alias ll='ls -lAh --color=auto'
 fi
 
-(( $+commands[bat] )) && alias cat='bat --paging=never'
+(( $+commands[bat] ))  && alias cat='bat --paging=never'
 (( $+commands[nvim] )) && alias vim='nvim'
 
 alias grep='grep --color=auto'
-if [[ ${commands[diff]:A:t} != busybox ]]; then
-  alias diff='diff --color=auto'
-fi
-
 alias df='df -h'
 alias yy='sed -E "/^[[:space:]]*#/d; /^[[:space:]]*$/d; s/[[:space:]]*#.*//"'
 alias pp='sed -E "/^[[:space:]]*;/d; /^[[:space:]]*$/d; s/[[:space:]]*;.*//"'

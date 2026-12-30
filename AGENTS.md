@@ -1,51 +1,54 @@
 # my-zsh 维护指南
 
-## 原则与边界
+适用于整个仓库。用户明确提出的新要求优先于本文记录的默认偏好。
 
-- **定位**：面向 Linux 服务器（Debian/Ubuntu、RHEL 系、Alpine；`x86_64`、`arm64`）的原生 Zsh 配置与 POSIX `sh` 单文件安装器。
-- **做减法**：不引入 Oh My Zsh/Zim 等框架或额外插件管理器，不依赖 Python/Node.js。保留现有提示符外观、颜色、图标、别名和键位习惯。
-- **离线可用**：启动阶段不联网、不启后台更新任务；断网、插件或工具缺失时仍须能正常登录、使用基础命令和浏览历史。
-- **单一数据源**：工具清单只维护在 `install.sh` 的 `tools()`（`@tag` 含 `v`，`@version` 去 `v`）；插件清单只维护在 `config/plugins.zsh` 顶部的 `zplugins`（须位于 `[[ -o interactive ]] || return 0` 之前，安装器用非交互 `zsh -fc` 读取）。
-- **语法与格式**：UTF-8、LF、2 空格缩进。`install.sh` 严格使用 POSIX `sh`（禁用 Bash 数组、`[[ ... ]]`、进程替换）；运行时配置可使用原生 Zsh。
-- **数据安全**：不保留临时测试脚本或 `tests/` 目录；测试使用临时 XDG 目录或一次性容器，不覆盖或清空用户 `~/.zshenv`、`local.zsh`、真实历史与缓存；尊重 `XDG_*`、`ZDOTDIR` 与含空格路径。
+## 维护目标与设计原则
 
-## 启动、交互与缓存
+面向个人长期使用的 Linux 服务器 Zsh 配置。每个文件职责单一、短小易读、纵向对齐，全部遵循标准 XDG 目录，不留旧路径或废弃命令的兼容层。
 
-- `.zshenv` 影响非交互命令：保持静默、不读终端，不要全局导出 `DEBIAN_FRONTEND=noninteractive`（仅用于 `apt-get`）。
-- `.zprofile` 不可删：Alpine 等系统登录脚本会在 `.zshenv` 之后重置 `PATH`。
-- `.zshrc` 顺序依赖：`compinit` 早于 `compdef`（`aliases.zsh` 的 `eza`、`docker`/`kubectl` 按需补全）；`plugins.zsh` 早于 `bindings.zsh`（上下键依赖 `history-substring-search` widgets）；`local.zsh` 放最后。
-- `fzf --zsh` 仅在 `[[ -t 0 && -o zle ]]` 时加载（无终端运行 `zsh -ic` 会报 `can't change option: zle`）。
-- 已定交互细节：`HISTSIZE`/`SAVEHIST=50000`；`Ctrl+U` 保持整行删除；`KEYTIMEOUT=3`（仅单机异常在 `local.zsh` 覆盖为 `15`）；Tab 多候选进入 `menuselect`，`Esc`/`Ctrl+G` 仅在 `menuselect` 局部绑定（**禁止全局重绑 `Esc`**，否则破坏方向键与 `Alt+C`）；保留 `FAST_HIGHLIGHT_STYLES[path-to-dir]` 覆盖以去掉 `cd ..` 中 `..` 的下划线。
-- 补全与初始化缓存：保留 `compinit -i`（禁止改为 `-u`），通过 `.paths` 追踪 `fpath` 变化；`_myzsh_init` 校验路径与 `inode`/`ctime`（工具替换可能保留旧 mtime）；`MYZSH_OS` 仅在建缓存时求值（避免每次重绘调用 `lsb_release`），主题无 `right_format` 时清空 `RPROMPT`，不可缓存动态提示符。
-- 插件初始化：`fast-syntax-highlighting` 在 `secondary_theme.zsh` 缺失时会尝试联网下载，保留从插件 `share/free_theme.zsh` 复制的离线初始化逻辑；自动建议保留历史优先、补全兜底与 `ZSH_AUTOSUGGEST_MANUAL_REBIND=1`。
+1. **登录与离线可靠**：启动不联网、不启后台更新。工具或插件缺失时仍保留基础 Shell、别名回退与原生历史浏览。
+2. **区分成本阶段**：安装/更新才做联网和探测；每次打开终端走本地缓存；每次敲命令只动态渲染路径、Git 状态和退出码。
+3. **结构清晰直白**：Shell 统一两空格缩进、UTF-8 与 LF 换行。主入口 `.zshrc` 只负责历史、缓存加载器与模块加载顺序，具体配置按职责放在 `config/*.zsh`；安装、更新、检测与卸载统一由 `setup.sh` 管理，共用同一份工具表与插件清单。
+4. **保持既有手感**：保留 Starship 发行版品牌色提示符、命令行语法高亮（`fast-syntax-highlighting`）、`bat` 文件预览高亮、两段式 `Tab` 补全与 Emacs 按键习惯。
 
-## 安装与更新
+## 模块职责与加载顺序
 
-- 管理命令保留 `myzsh check`、`version`、`reload`、`update [tools|plugins]` 及兼容别名 `zplugin-sync`、`zplugin-update`；`reload` 用 `exec zsh` 避免重复 `source` 叠加钩子；局部更新不越界升级其他组件。
-- `GH_PROXY` 必须同时覆盖版本查询（API 优先、跳转兜底）、归档下载与 Git 克隆；按既定选择不做下载哈希校验，不自动切换到未指定镜像。
-- 候选内容在临时目录准备并通过 `env -i` 隔离启动验证后，才经 `publish()` 替换目标文件，异常由 `cleanup()` 逆序回滚并保留失败退出码；`--check` 在加锁前返回；兼容旧 `$ZDOTDIR/plugins` 目录。
-- `stage_update()` 仅接受干净工作区与预期 `REPO_SLUG` 的快进更新；遇到脏工作区、远端不一致或残留锁时保留现场排查（先查 PID 与进程），不强推、不硬重置、不直接删锁。
+```text
+打开终端
+  .zshenv → .zprofile（登录时）→ .zshrc（交互时）
+  completion.zsh → zoxide → fzf.zsh → aliases.zsh → plugins.zsh → bindings.zsh → starship → local.zsh
 
-## 验证
+setup.sh
+  默认 / --update：install_deps → sync_config → sync_tools → sync_plugins → add_zshenv_hook → set_login_shell zsh
+  --check / --version：遍历 tool_table 检测或输出对齐版本号
+  --uninstall：remove_zshenv_hook → 清理工具与 XDG 目录 → set_login_shell bash（或 sh）
+```
 
-静态检查：
+| 文件 | 职责与加载约束 |
+| --- | --- |
+| `.zshenv` / `.zprofile` | XDG 默认路径、`~/.local/bin`（Alpine 登录脚本会重置 `PATH`，需保留 `.zprofile`）；纯 Zsh 多字节探测修复 SSH 转发的缺失 Locale，避免提示符列宽算错导致 `Tab` 重绘重影 |
+| `.zshrc` | 35 行启动总入口：历史记录配置、`_myzsh_init` 缓存生成/加载器、按依赖顺序加载各模块与 `local.zsh` |
+| `config/completion.zsh` | 必须最先加载（为后续 `zoxide` 和 `aliases.zsh` 提供 `compdef`）；`unsetopt LIST_AMBIGUOUS` + `menu select` 实现两段式 `Tab`；在 `fzf` 之前切到 `bindkey -e` 并注册 `_myzsh_complete`（屏蔽空行 `Tab` 误插 `\t`） |
+| `config/fzf.zsh` | `fzf` 界面参数、`fd` 搜索命令、`bat` 预览及交互终端下的 `fzf --zsh` 挂载 |
+| `config/aliases.zsh` | `eza` / `bat` / `nvim` 优先别名与通用回退 |
+| `config/plugins.zsh` | `zplugins` 清单（每行一个仓库，供 `setup.sh` 直接读取）、离线拷贝 `fast-syntax-highlighting` 主题、自动建议空白忽略规则与 `myzsh` 管理命令 |
+| `config/bindings.zsh` | 必须在 `plugins.zsh` 之后加载，以便将上下键绑到 `history-substring-search`；`Esc`/`Ctrl+G` 仅绑在 `menuselect` |
+| `themes/starship.toml` | 服务器运维导向提示符，`MYZSH_OS` 在生成缓存时渲染一次以避免每次提示符调用 `lsb_release` |
+| `setup.sh` | 单文件 POSIX `sh`；并行下载工具（同目录测通 `--version` 后 `mv -f` 原子覆盖）、同步插件、管理 `~/.zshenv` 引导与默认 Shell；支持 `GH_PROXY` 与 `--uninstall` |
+
+## 修改与验证
+
+修改 Shell 代码后先做静态语法检查：
 
 ```sh
 git diff --check
-sh -n install.sh
+sh -n setup.sh
 for f in .zshenv .zprofile .zshrc config/*.zsh; do zsh -fn "$f" || exit 1; done
-shellcheck install.sh
+shellcheck setup.sh
 ```
 
-容器安装验证（只读挂载本地源码，避免测到远端版本或污染宿主机）：
+按改动范围补充实机或一次性容器回归：
 
-```sh
-docker run --rm --mount "type=bind,src=$PWD,dst=/source,readonly" \
-  -e TERM=xterm-256color debian:bookworm-slim sh -ec '
-    mkdir /src && cd /source
-    cp -R .zshenv .zprofile .zshrc config themes install.sh /src/
-    cd /src && sh ./install.sh && sh ./install.sh && zsh -lic "myzsh check"
-  '
-```
-
-按改动补充验证：`zsh -c` / `zsh -ic` / `zsh -il` 加载路径、空缓存断网启动、真实终端或 tmux 下的 `Tab`/`Shift+Tab`/`Esc`/`Alt+C`，以及 Alpine `arm64` 的 `eza`（`libgit2`/`libgcc`）分支。
+- **启动与 Locale**：测试 `zsh -c`、`zsh -ic`（无 TTY）和带伪终端的 `zsh -li`，以及传入未安装 `LANG=zh_CN.UTF-8` 时提示符列宽与 `LANG=C.UTF-8` 回退是否正常。
+- **补全与按键**：验证空行 `Tab` 无制表符与乱建议；多候选场景第 1 下 `Tab` 补全公共前缀并列候选、第 2 下进菜单、`Shift+Tab` 反向切换、`Esc` 恢复；检查 `Ctrl+R`、`Ctrl+T`、`Alt+C`、`**<Tab>`、上下键历史检索和命令行语法高亮。
+- **安装、更新与卸载**：使用临时 `HOME` / `XDG_*` 目录测试 `setup.sh`、`myzsh check`、`myzsh version`、`--update` 和 `--uninstall`（含保留自定义 `~/.zshenv`、软链源码目录与其他 `~/.local/bin` 工具），不在仓库留下测试脚本或 `tests/` 目录。

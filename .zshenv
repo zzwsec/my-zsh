@@ -1,26 +1,23 @@
-: ${XDG_CONFIG_HOME:=$HOME/.config}
-: ${XDG_CACHE_HOME:=$HOME/.cache}
-: ${XDG_DATA_HOME:=$HOME/.local/share}
-: ${XDG_STATE_HOME:=$HOME/.local/state}
-export XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+export XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+export XDG_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
 
 typeset -U path
 path=("$HOME/.local/bin" "${path[@]}")
 
-if [[ -z $LANG || $LANG == (C|POSIX) ]]; then
+# Fallback when SSH forwards a locale missing on the server.
+() {
+  local ch=$'\xe2\x9d\xaf'
+  (( $#ch == 1 )) && return
+  unset LC_ALL LC_CTYPE
   export LANG=C.UTF-8
-fi
-# Let .zshrc run compinit once with the XDG cache directory.
+  (( $#ch == 1 )) || export LANG=en_US.UTF-8
+}
+
 skip_global_compinit=1
 export STARSHIP_CONFIG="$ZDOTDIR/themes/starship.toml"
-
-if (( $+commands[nvim] )); then
-  export EDITOR=nvim
-elif (( $+commands[vim] )); then
-  export EDITOR=vim
-else
-  export EDITOR=vi
-fi
+export EDITOR=${commands[nvim]:-${commands[vim]:-vi}}
 export VISUAL=$EDITOR
 
 if (( $+commands[bat] && $+commands[col] )); then
